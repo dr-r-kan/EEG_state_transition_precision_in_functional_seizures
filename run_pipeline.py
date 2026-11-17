@@ -23,6 +23,7 @@ from fsms import pipeline  # noqa: E402
 from fsms.checkpoint import CheckpointError  # noqa: E402
 from fsms.config import Config, ConfigError  # noqa: E402
 from fsms.release import LeakageError  # noqa: E402
+from fsms.sensitivity import SensitivityError  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--through", default="checkpoint", choices=pipeline.STAGE_ORDER)
     p.add_argument("--prereg-id", help="preregistration serial (5 characters, or its OSF URL); required from the checkpoint on")
     p.add_argument("--force", choices=pipeline.STAGE_ORDER, help="rerun this stage even if current")
+    p = sub.add_parser("sensitivity", help="non-registered sensitivity analysis: exclude seizures with much interpolated EEG")
+    p.add_argument("--config", required=True)
+    p.add_argument("--prereg-id", required=True)
+    p.add_argument("--max-interpolated-fraction", type=float, default=0.10)
+    p.add_argument("--statistic", choices=("max", "mean"), default="max")
     p = sub.add_parser("status")
     p.add_argument("--config", required=True)
     p = sub.add_parser("fixture")
@@ -58,12 +64,18 @@ def main(argv: list[str] | None = None) -> int:
             return pipeline.run_logged([pipeline.PYTHON, "-B", "-m", "fsms.fixture.make_tueg_fixture", "--work-root",
                                         args.work_root], Path(args.work_root) / "fixture_build.log",
                                        Path(__file__).resolve().parent)
+        if args.command == "sensitivity":
+            from fsms import sensitivity
+            summary = sensitivity.run(Config.load(args.config), args.prereg_id, args.max_interpolated_fraction,
+                                      args.statistic)
+            print({k: v for k, v in summary.items() if k != "removed"})
+            return 0
         report = pipeline.run(Config.load(args.config), through=args.through, prereg_id=args.prereg_id, force=args.force)
         print(report)
         if args.through == "checkpoint":
             print("\nCheckpoint written. Review the numbers above, then run again with --through stats.")
         return 0
-    except (pipeline.PipelineError, ConfigError, CheckpointError, LeakageError) as error:
+    except (pipeline.PipelineError, ConfigError, CheckpointError, LeakageError, SensitivityError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
 

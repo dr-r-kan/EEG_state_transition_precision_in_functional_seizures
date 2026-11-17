@@ -41,6 +41,9 @@ The run stops after `checkpoint` and prints, per representation (matrix, tensor)
 seizures that enter the statistics, with every exclusion reason. The same information is in
 `run_root/release/inclusion_checkpoint.json`.
 
+After the registered statistics, `python run_pipeline.py sensitivity --config CFG --prereg-id ID` runs the
+(non-registered) interpolation sensitivity analysis described in `STATISTICAL_ANALYSIS.md` (S1).
+
 `--prereg-id` is the five-character serial of the preregistration (or its URL). It is required from the checkpoint
 onwards.
 

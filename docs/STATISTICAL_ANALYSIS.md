@@ -147,6 +147,24 @@ seizures of both semiologies is `mixed` and is left out of the comparison (`n_mi
 participants: Welch t-test (estimate = hypo minus hyper, 95% CI, Hedges' g) and a two-sided Mann-Whitney U test,
 per outcome. p-values are not adjusted, form no multiplicity family and are not used for inference.
 
+## S1 (sensitivity, added after registration): seizures with much interpolated EEG excluded
+
+Not part of the registered analysis, not adjusted for the choice of limit and not used for inference. It asks whether
+the registered headline tests change when seizures whose recording had more than a given fraction of interpolated
+EEG (default 10%) are removed.
+
+* **Interpolation of a seizure** is taken from the preprocessing QC records: the fraction of EEG channels PyPREP
+  interpolated in each chunk overlapping the 20-minute preictal recording. `max` (default; the quantity the registered
+  segment rule uses) is the largest fraction over the overlapping chunks, `mean` the overlap-weighted mean. A seizure
+  with an overlapping chunk of unknown fraction is excluded as well.
+* **Only seizures are removed.** Interictal recordings, every participant's reference grammar and all window values
+  are unchanged. A participant left without an eligible seizure is excluded (`no_eligible_seizure`).
+* The unchanged statistics (A1-A4, E1, both representations, same Holm families) run on this separate copy of the
+  bundle, in `<run_root>/sensitivity/<name>/`, which also holds `comparison.csv` and `sensitivity_report.md` (each
+  headline test with its registered and sensitivity estimate and Holm-adjusted p). It is run with
+  `python run_pipeline.py sensitivity --config CFG --prereg-id ID [--max-interpolated-fraction 0.10] [--statistic max|mean]`
+  after the registered statistics, and is idempotent. The code is `fsms/sensitivity.py`.
+
 ## Multiplicity families (per representation)
 
 | analysis | family | m |
