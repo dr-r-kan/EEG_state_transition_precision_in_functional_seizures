@@ -50,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("fixture")
     p.add_argument("--work-root", required=True)
     from fsms.posthoc.runner import STEP_ORDER as POSTHOC_STEPS
+    from fsms.posthoc.covtrans_runner import STEP_ORDER as COVTRANS_STEPS
+    POSTHOC_STEPS = POSTHOC_STEPS + COVTRANS_STEPS          # exploratory covariate transition model (run with --only)
     p = sub.add_parser("posthoc", help="non-registered post hoc analyses (needs a finished stats stage)")
     p.add_argument("--config", required=True)
     p.add_argument("--only", choices=POSTHOC_STEPS, help="run this step and the steps it needs")
@@ -82,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
                 for name, state in states.items():
                     print(f"{name:18s} {state}")
                 return 0 if all(s.endswith("current") for s in states.values()) else 1
+            from fsms.posthoc import covtrans_runner
+            if args.only in covtrans_runner.STEP_ORDER or args.force in covtrans_runner.STEP_ORDER:
+                print(covtrans_runner.run(config, force=args.force, only=args.only or args.force))
+                return 0
             print(runner.run(config, force=args.force, only=args.only))
             return 0
         if args.command == "sensitivity":
