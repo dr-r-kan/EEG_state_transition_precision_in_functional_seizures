@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from covtrans import cardiac, design, model as M, scores as S, tensor as T
+from covtrans import api, cardiac, design, model as M, scores as S, tensor as T
 
 K = 4
 
@@ -196,6 +196,28 @@ class CovtransTests(unittest.TestCase):
         assert np.exp(series.ln_rmssd.dropna()).between(39, 41).all()
         ph = cardiac.phase(np.array([50.5]), r)
         self.assertAlmostEqual(ph.dist_to_r_s.iloc[0], 0.48, delta=0.03)
+
+    def test_api_end_to_end(self):
+        rng = np.random.default_rng(8)
+        truth = true_params(rng, p=0)
+        designs = {}
+        for s in range(4):
+            sim = simulate(truth, 4800, rng)
+            labels = np.r_[sim.source, sim.dest[-1]]
+            t = np.cumsum(rng.uniform(0.03, 0.15, len(labels)))
+            runs = design.collapse_runs(labels, times=t)
+            tr = api.build_design(runs, 4)
+            r = np.arange(0.5, t[-1] + 1, 0.85)
+            tr = api.add_cardiac_covariates(tr, r)
+            tr["minute"] = (tr.time_s // 60).astype(int)
+            tr["ref"] = tr.minute < tr.minute.max() * 0.7
+            designs[s] = api.zscore(tr, ["hr_l0", "rm_l0"], tr.ref)
+        cols = []
+        prior, models = api.fit_reference(designs, cols, 10.0, 100.0)
+        res = api.score_segment(models[0], prior, designs[0], ~designs[0].ref, cols, 10.0, 100.0)
+        self.assertGreater(res["n_null_minutes"], 3)
+        self.assertTrue(np.isfinite(res["deviation_kl_excess"]))
+        self.assertEqual(len(api.coupling_summary(models, cols, list("ABCD"))), 0)
 
 
 if __name__ == "__main__":
