@@ -1,0 +1,67 @@
+{
+  "status": "EXPLORATORY - not preregistered; written before any group comparison of these scores",
+  "written_unix_time": 1797781748,
+  "model_choice_table": "model_choice.csv",
+  "model": {
+    "model": "M0+phase",
+    "set": "M0",
+    "base_covariates": [],
+    "phase": true,
+    "lag_s": 0,
+    "lam_a": 10.0,
+    "lam_b": 1000.0,
+    "mean_ll_per_transition": -1.05819942174804,
+    "best_overall": {
+      "model": "M2+phase lag0s",
+      "lam_a": 10.0,
+      "lam_b": 1000.0,
+      "mean_ll_per_transition": -1.0581042747950267
+    },
+    "n_participants": 134,
+    "lam_b_added_covariates": 1000.0,
+    "descriptive_coupling_model": {
+      "model": "M3 lag0s",
+      "base_covariates": [
+        "hr",
+        "rm"
+      ],
+      "phase": false,
+      "lag_s": 0,
+      "lam_a": 10.0,
+      "lam_b": 1000.0,
+      "mean_ll_per_transition": -1.0585560677928236
+    }
+  },
+  "covariates": {
+    "hr": "heart rate, 15-s trailing window of ectopic-cleaned beats, z-scored to the patient's waking interictal transitions",
+    "rm": "ln RMSSD (vagal index), same window and z-scoring",
+    "dhr/drm": "change per second over the preceding 15 s, z-scored",
+    "phase": "sin/cos of the cardiac phase (nuisance)",
+    "p_sleep": "added for the all-patient analysis only (EEG sleep probability of the minute)"
+  },
+  "cohort_prior": "diagnosis-blind mean of every analysed participant's weakly penalised (lam 1) interictal fit; patient models are penalised towards it with the chosen lam_a, lam_b",
+  "test_segment": "final 3 preictal minutes (end_min 0-2); waking analyses use waking minutes only and need >= 2 (biomarker set) or >= 1 (strict waking set) of them; seizure scores are averaged per patient",
+  "calibration": "each of the final preictal minutes is scored separately and the scores averaged; the within-patient null is every reference minute (at most 30) scored by a model refitted without it (leave-one-minute-out); excess = preictal mean minus null mean, surprise_z = (preictal mean log loss minus null mean) / null SD.  Chosen instead of 3-minute held-out blocks because the median waking interictal reference is only about 6 minutes, which leaves 0-2 such blocks",
+  "scores": {
+    "deviation_kl_excess": "PRIMARY. Mean KL between the preictal-shifted and the interictal model over the observed preictal transitions (per minute, averaged), minus its mean over held-out interictal minutes",
+    "deviation_kl": "the same, uncalibrated",
+    "deviation_norm": "||d||, size of the preictal intercept shifts",
+    "coupling_gain": "log-likelihood gain per transition from also letting the slopes change preictally",
+    "coupling_gain_excess": "the same minus its mean over held-out interictal minutes",
+    "surprise_z": "standardised surprise: preictal log loss minus held-out interictal minute log loss, / their SD"
+  },
+  "added_covariates": "covariates that the chosen model does not contain but an analysis adds (sleep probability in the all-patient analysis; cardiac phase in the artefact check) get the slope precision lam_b_added_covariates (best lam_b of the covariate models in the CV)",
+  "descriptive_coupling": "brain-heart coupling slopes (FS vs ES) and their preictal change are described with descriptive_coupling_model (HR + vagal level, lag 0) whatever model is chosen; coupling_gain scores from it are secondary",
+  "primary_score": "deviation_kl_excess (higher = more deviant; FS expected higher from the matrix result)",
+  "group_tests": [
+    "waking biomarker set (as active-inference biomarker, about 60 FS / 18 ES)",
+    "strict waking rerun set (60 FS / 20 ES)",
+    "all patients (about 76 FS / 53 ES) with sleep probability as a covariate, and within vigilance strata of the final minutes (wake / uncertain / sleep, majority of the 3 minutes)"
+  ],
+  "statistics": "FS vs ES: Hedges g, Mann-Whitney p, rank AUC with stratified patient bootstrap 95% CI (2000), LOSO and 100 x stratified 5-fold L2 logistic (scaling inside folds); paired bootstrap AUC difference vs the registered matrix JS change and the prediction-error marker (KL); FS-only vs ES-only participants, dual diagnosis excluded",
+  "robustness": [
+    "reference-length stress test on waking interictal halves (5, 7, 10, 15 min)",
+    "equal 10-minute references for everyone",
+    "cardiac artefact: phase nuisance added and transitions within 100 ms of an R peak removed; slopes involving map A"
+  ]
+}
