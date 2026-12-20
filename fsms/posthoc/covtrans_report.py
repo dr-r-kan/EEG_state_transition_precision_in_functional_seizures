@@ -192,13 +192,13 @@ def figures(out: Path, stress: pd.DataFrame, tables: Path) -> None:
 def model_choice_figure(summary_csv: Path, out_png: Path) -> None:
     t = pd.read_csv(summary_csv).sort_values("mean_ll_per_transition", ascending=False) \
         .drop_duplicates("model").sort_values("mean_ll_per_transition")
-    m0 = t[t.set == "M0"].mean_ll_per_transition.max()
-    fig, ax = plt.subplots(figsize=(6, 0.25 * len(t) + 1))
+    m0 = t[t.model == "M0"].mean_ll_per_transition.max()
+    fig, ax = plt.subplots(figsize=(7, 0.25 * len(t) + 1))
     gain = 1000 * (t.mean_ll_per_transition - m0)
     ax.barh(t.model, gain, xerr=1000 * t.se_diff_vs_best, color=["#999999" if s in ("M1", "Mreg") else "#0072B2"
                                                                  for s in t.set])
     ax.axvline(0, color="k", lw=0.8)
-    ax.set_xlabel("held-out log-likelihood per 1000 transitions, relative to M0 (pooled matrix)")
+    ax.set_xlabel("held-out log-likelihood per 1000 transitions\nrelative to M0 (pooled matrix); bars = 1 SE vs best")
     ax.tick_params(axis="y", labelsize=7)
     fig.suptitle(f"{NOTE}. Waking interictal, blocked CV, best prior per model", fontsize=7, x=0.99, ha="right")
     fig.tight_layout()
