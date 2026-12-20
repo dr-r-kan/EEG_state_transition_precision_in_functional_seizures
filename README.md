@@ -1,97 +1,128 @@
-# FS_MS_Dynamics
+# EEG state-transition precision before functional seizures
 
-Microstate transition dynamics and cardiac autonomic state before seizures in functional (FS) and epileptic (ES)
-seizures.
+Code for the study *Microstate transition dynamics and cardiac autonomic state before functional (FS) and epileptic
+(ES) seizures*. Preregistered on OSF: <https://osf.io/nuf95>.
 
 The analysis asks how the organisation of EEG microstate transitions, and the cardiac sympathetic (CSI) and
-parasympathetic (CPI) indices, change in the minutes before a seizure, and whether the change differs between
-participants who have only functional seizures and participants who have only epileptic seizures. The work rests
-on an active-inference account of dissociative symptoms: the transition grammar of a window is compared with the
-participant's own interictal grammar, and described by two quantities.
+parasympathetic (CPI) indices, change in the minutes before a seizure, and whether the change differs between people
+who have only functional seizures and people who have only epileptic seizures. Each minute of EEG is compared with
+the same person's own interictal (between-seizure) recordings and described by two quantities:
 
-* **JS** - how far the window's grammar has drifted from the interictal reference (null-calibrated Jensen-Shannon
-  divergence, "excess JS");
-* **kappa** - how precise (concentrated) the window's transition distributions are relative to that reference
-  (inverse temperature, analysed as log kappa).
+* **deviation (JS)**: how far the minute's pattern of microstate transitions has drifted from the person's
+  interictal pattern (Jensen-Shannon divergence with the drift expected by chance subtracted, "excess JS");
+* **precision (log kappa)**: how concentrated (predictable) the minute's transitions are relative to that pattern.
 
-Both are computed for the ordinary K x K transition matrix and for a tensor in which every transition is split over
-four CPI/CSI-gradient quadrants.
+Both are computed for the ordinary microstate transition matrix and for a tensor in which every transition is split
+by the direction the autonomic indices are moving at the time.
+
+## What is in this repository
+
+| Layer | Command | Reads | Writes |
+|---|---|---|---|
+| Registered pipeline | `run_pipeline.py run` | EEG/ECG clips, study database | `<run_root>/release/` (de-identified bundle), `<run_root>/results/` |
+| Registered statistics only | `python -m fsms.stats` | the release bundle | results tables and figures |
+| Sensitivity analysis S1 (added after registration) | `run_pipeline.py sensitivity` | release bundle | `<run_root>/sensitivity/` |
+| Post hoc analyses (not registered) | `run_pipeline.py posthoc` | registered outputs | `<run_root>/posthoc/` |
+| Exploratory hidden Markov model (not registered) | `python -m fsms.exploratory` | registered outputs, postictal EEG | `<run_root>/exploratory/hmm/` |
 
 ```
 clips (EDF) -> HEPPy EEG/ECG preprocessing -> manifest
-            -> microstates (K = 2..7, free-energy elbow, template matching)
+            -> microstates (K = 2..7, free-energy elbow, template matching)      MATLAB + SPM
             -> CSI/CPI native table
-            -> window metrics (matrix, tensor, CSI, CPI)
+            -> window metrics (matrix, tensor, CSI, CPI) -> event labels
             -> de-identified release bundle
-            -> inclusion checkpoint   (needs the preregistration serial)
+            -> inclusion checkpoint   (bound to the preregistration id)
             -> statistics             (reads only the release bundle)
+            -> post hoc analyses      (not registered)
 ```
 
-## Quick start
+The patient data are not in this repository and cannot be shared publicly. Every stage reads its inputs from the
+paths in a local configuration file (`config/study.json`, ignored by git).
+
+## Requirements
+
+* Windows 10/11, Python 3.12 (exact package versions in `requirements-lock.txt`).
+* For the full pipeline only: MATLAB R2025a with [SPM](https://github.com/spm/spm) (`spm_mix`) and EEGLAB on the
+  MATLAB path. The statistics and post hoc analyses need Python only.
+* Vendored, modified third-party code in `external/` ([HEPPy](https://github.com/dr-r-kan/HEPPy) and
+  VG-microstates), pinned by tree hash in `external/PROVENANCE.json`.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v      # synthetic tests, no study data
-.\run_pipeline.ps1 preflight --config config\study.json --deep      # environment, MATLAB, SPM, EEGLAB
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests      # synthetic tests, no study data
+.\run_pipeline.ps1 preflight --config config\study.json --deep    # environment, MATLAB, SPM, EEGLAB
 ```
 
-Copy `config/study.example.json` to `config/study.json` and set the two paths. Then:
+## Reproducing the results
+
+Copy `config/study.example.json` to `config/study.json` and set the paths (see `docs/RUNBOOK.md`). Then:
 
 ```powershell
-# 1. everything up to the inclusion checkpoint (stops there and prints the final numbers)
-.\run_pipeline.ps1 run --config config\study.json --prereg-id abc12
-
-# 2. after reviewing the numbers: the statistics
-.\run_pipeline.ps1 run --config config\study.json --prereg-id abc12 --through stats
+# 1. everything up to the inclusion checkpoint; prints the final sample and stops
+.\run_pipeline.ps1 run --config config\study.json --prereg-id nuf95
+# 2. the registered statistics
+.\run_pipeline.ps1 run --config config\study.json --prereg-id nuf95 --through stats
+# 3. the (non-registered) sensitivity analysis and post hoc analyses
+.\run_pipeline.ps1 sensitivity --config config\study.json --prereg-id nuf95
+.\run_pipeline.ps1 posthoc --config config\study.json
+# check that every stored output is current with the code and data (runs nothing)
+.\run_pipeline.ps1 status --config config\study.json --verify --prereg-id nuf95
+.\run_pipeline.ps1 posthoc --config config\study.json --status
 ```
 
-`--prereg-id` is the serial of the preregistration (the five characters of the registration URL). It is checked,
-written into the checkpoint and stamped on every statistical output; the statistics refuse to run without a
-checkpoint for the same serial, and refuse to run if the release bundle changed after the checkpoint.
+Every stage is idempotent: it records a fingerprint of its parameters, code and upstream outputs, and a rerun with
+nothing changed executes nothing. The statistics refuse to run without an inclusion checkpoint for the same
+preregistration id, and refuse to run if the release bundle changed after the checkpoint.
 
-## What the statistics do
+With only the release bundle (for example under a data-sharing agreement), the registered statistics can be rerun
+without MATLAB or the raw data; the output is byte-identical to the published results:
 
-All analyses are at participant level, FS-only against ES-only participants, with the four outcomes JS, kappa, CSI
-and CPI, run separately for the matrix and the tensor representation (see
-[`docs/STATISTICAL_ANALYSIS.md`](docs/STATISTICAL_ANALYSIS.md)):
+```powershell
+.\.venv\Scripts\python.exe -B -m fsms.stats --release <release_dir> --out <out_dir> --prereg-id nuf95
+```
 
-1. mixed ANOVA, group x condition (interictal vs the final minute before onset), with post-hoc tests;
-2. change from the 20-10 minute block to the final minute, FS vs ES;
-3. linear mixed model of the change in JS and kappa over the last ten minutes, one window per minute, random
-   intercept and slope per participant;
-4. logistic regression of seizure type on z-scored JS change, the autonomic arousal axis a = (CSI - CPI)/2, and
-   their sum L.
+Running the full pipeline from the clips takes about 12 hours on a workstation (preprocessing about 8 h, microstate
+fitting about 3 h); the statistics a few minutes; the post hoc analyses about 40 minutes.
 
-Multiplicity is controlled with Holm's step-down procedure over the four (or two) outcomes.
+## What the registered statistics do
 
-An exploratory comparison of hypomotor and hypermotor functional seizures (E1) is reported without adjustment.
+All analyses are at participant level, FS-only against ES-only participants, with four outcomes (JS, kappa, CSI,
+CPI), run separately for the tensor (primary) and the matrix (secondary). See
+[`docs/STATISTICAL_ANALYSIS.md`](docs/STATISTICAL_ANALYSIS.md) and the registration text
+[`docs/PREREGISTRATION_DETAILS.md`](docs/PREREGISTRATION_DETAILS.md).
 
-## Reproducibility and data release
+1. **A1** mixed ANOVA, group x condition (interictal vs the final minute before onset), with post-hoc tests;
+2. **A2** change from the 20-10 minute block to the final minute, FS vs ES;
+3. **A3** linear mixed model of the change in JS and kappa over the last ten minutes;
+4. **A4** logistic regression of seizure type on the JS change and the autonomic arousal axis a = (CSI - CPI)/2;
+5. **E1** (exploratory) hypomotor vs hypermotor functional seizures.
 
-* Every stage is idempotent and records a fingerprint of its parameters, code and upstream outputs.
+Multiplicity: Holm's procedure over the outcomes within each family.
+
+## Data release and privacy
+
 * `run_root/release/` is a self-contained bundle ([`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md)) with
-  pseudonymous identifiers only. A leakage audit scans it for source identifiers, file names, paths, e-mail
-  addresses and dates, and fails the release if it finds any. The pseudonym key stays in `run_root/private/`.
-* The statistics need only that bundle, so they can be rerun from the published files.
-* Vendored third-party code is hashed in `external/PROVENANCE.json`; the Python environment is pinned in
-  `requirements-lock.txt`.
+  pseudonymous identifiers only. A leakage audit scans it, the results and the post hoc results for source
+  identifiers, file names, paths, e-mail addresses and dates, and fails if it finds any.
+* Never publish `run_root/private/` (pseudonym key), `analysis/`, `heppy_output/`, `vg_microstates/`, `logs/`,
+  `posthoc/work/` or `exploratory/hmm/work/`: they contain source identifiers.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `run_pipeline.py`, `run_pipeline.ps1` | single entry point |
+| `run_pipeline.py`, `run_pipeline.ps1` | single entry point (the `.ps1` uses the project environment and allows one run at a time) |
 | `fsms/pipeline.py`, `config.py`, `ledger.py`, `atomic.py` | stage runner, configuration, idempotency ledger |
 | `fsms/heppy/`, `clips/`, `manifest/`, `autonomic.py` | preprocessing, manifest, CSI/CPI native table |
 | `fsms/matlab/` | microstate stages (K selection, template matching, hierarchy, exact backfit) |
-| `fsms/metrics.py`, `windows.py` | transition-grammar measures and onset-aligned windows |
+| `fsms/metrics.py`, `windows.py`, `labels.py` | transition-grammar measures, onset-aligned windows, event labels |
 | `fsms/eligibility.py`, `release.py`, `checkpoint.py` | inclusion rules, de-identified bundle, checkpoint |
-| `fsms/stats/` | the four statistical analyses |
+| `fsms/stats/` | registered statistics |
+| `fsms/sensitivity.py` | sensitivity analysis S1 |
+| `fsms/posthoc/` | post hoc analyses ([`docs/POSTHOC.md`](docs/POSTHOC.md)) |
+| `fsms/exploratory/` | exploratory hidden Markov model ([`docs/EXPLORATORY_HMM.md`](docs/EXPLORATORY_HMM.md)) |
+| `fsms/fixture/` | builds a small test study from public Temple University EEG recordings with synthetic labels |
 | `external/` | vendored HEPPy and VG-microstates with provenance |
-| `docs/` | method, data dictionary, statistical analysis, runbook |
+| `docs/` | methods, data dictionary, statistical analysis, registration text, runbook, MATLAB notes |
 | `tests/` | synthetic unit and integration tests; opt-in slow fixture test |
-
-Requires Windows, Python 3.12, MATLAB R2025a with [SPM](https://github.com/spm/spm) and EEGLAB.
-External code: [HEPPy](https://github.com/dr-r-kan/HEPPy) and VG-microstates
-(`dr-r-kan/VG-microstates`; the vendored tree is a modified derivative, see `external/VG-microstates/README.md`).

@@ -23,6 +23,7 @@ from fsms import pipeline  # noqa: E402
 from fsms.checkpoint import CheckpointError  # noqa: E402
 from fsms.config import Config, ConfigError  # noqa: E402
 from fsms.release import LeakageError  # noqa: E402
+from fsms.posthoc.common import PosthocError  # noqa: E402
 from fsms.sensitivity import SensitivityError  # noqa: E402
 
 
@@ -42,10 +43,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--prereg-id", required=True)
     p.add_argument("--max-interpolated-fraction", type=float, default=0.10)
     p.add_argument("--statistic", choices=("max", "mean"), default="max")
-    p = sub.add_parser("status")
+    p = sub.add_parser("status", help="completion records; with --verify, whether each stage is current (runs nothing)")
     p.add_argument("--config", required=True)
+    p.add_argument("--verify", action="store_true", help="recompute fingerprints and compare with the ledger")
+    p.add_argument("--prereg-id", help="needed to verify the checkpoint and stats stages")
     p = sub.add_parser("fixture")
     p.add_argument("--work-root", required=True)
+    from fsms.posthoc.runner import STEP_ORDER as POSTHOC_STEPS
+    p = sub.add_parser("posthoc", help="non-registered post hoc analyses (needs a finished stats stage)")
+    p.add_argument("--config", required=True)
+    p.add_argument("--only", choices=POSTHOC_STEPS, help="run this step and the steps it needs")
+    p.add_argument("--force", choices=POSTHOC_STEPS, help="rerun this step even if current")
+    p.add_argument("--status", action="store_true", help="report whether each step is current; run nothing")
     args = parser.parse_args(argv)
 
     try:
@@ -57,13 +66,24 @@ def main(argv: list[str] | None = None) -> int:
             critical = {"python", "pinned packages", "vendored externals", "matlab on PATH"}
             return 0 if all(ok for name, ok, _ in checks if name in critical) else 1
         if args.command == "status":
-            for name, state in pipeline.status(Config.load(args.config)).items():
+            states = pipeline.status(Config.load(args.config), prereg_id=args.prereg_id, verify=args.verify)
+            for name, state in states.items():
                 print(f"{name:12s} {state}")
-            return 0
+            return 1 if args.verify and any("STALE" in s for s in states.values()) else 0
         if args.command == "fixture":
             return pipeline.run_logged([pipeline.PYTHON, "-B", "-m", "fsms.fixture.make_tueg_fixture", "--work-root",
                                         args.work_root], Path(args.work_root) / "fixture_build.log",
                                        Path(__file__).resolve().parent)
+        if args.command == "posthoc":
+            from fsms.posthoc import runner
+            config = Config.load(args.config)
+            if args.status:
+                states = runner.status(config)
+                for name, state in states.items():
+                    print(f"{name:18s} {state}")
+                return 0 if all(s.endswith("current") for s in states.values()) else 1
+            print(runner.run(config, force=args.force, only=args.only))
+            return 0
         if args.command == "sensitivity":
             from fsms import sensitivity
             summary = sensitivity.run(Config.load(args.config), args.prereg_id, args.max_interpolated_fraction,
@@ -75,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.through == "checkpoint":
             print("\nCheckpoint written. Review the numbers above, then run again with --through stats.")
         return 0
-    except (pipeline.PipelineError, ConfigError, CheckpointError, LeakageError, SensitivityError) as error:
+    except (pipeline.PipelineError, ConfigError, CheckpointError, LeakageError, SensitivityError,
+            PosthocError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
 

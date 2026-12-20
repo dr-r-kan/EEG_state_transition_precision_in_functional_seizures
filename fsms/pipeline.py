@@ -458,12 +458,37 @@ def run(config: Config, through: str = "checkpoint", prereg_id: str | None = Non
     return report
 
 
-def status(config: Config) -> dict[str, str]:
+def status(config: Config, prereg_id: str | None = None, verify: bool = False) -> dict[str, str]:
+    """Completion record of every stage.
+
+    With ``verify`` the current fingerprint of each stage is recomputed (read-only: hashes code, configuration
+    and existing outputs, runs nothing) and compared with the ledger, so the result says whether ``run`` would
+    skip the stage ("current") or redo it, and why.  Stages after the first stale one are reported as
+    "downstream of a stale stage".  ``checkpoint`` and ``stats`` need ``prereg_id`` to be verified.
+    """
     ledger = Ledger(config.state_dir)
-    result = {}
+    ctx = Context(config, ledger, prereg_id)
+    result: dict[str, str] = {}
+    stale = False
     for name in STAGE_ORDER:
         record = ledger.read(name)
-        result[name] = "never run" if record is None else f"done {record['completed_utc']}"
+        done = "never run" if record is None else f"done {record['completed_utc']}"
+        if not verify:
+            result[name] = done
+            continue
+        if stale:
+            result[name] = f"{done}; downstream of a stale stage"
+            continue
+        if name in ("checkpoint", "stats") and not prereg_id:
+            result[name] = f"{done}; not verified (needs --prereg-id)"
+            continue
+        try:
+            ctx.fingerprints[name] = STAGES[name].fingerprint(ctx)
+            current, reason = ledger.verify(name, ctx.fingerprints[name])
+        except Exception as error:      # a missing upstream file makes the stage stale, not the check fail
+            current, reason = False, f"cannot fingerprint: {error}"
+        stale = not current
+        result[name] = f"{done}; {'current' if current else 'STALE: ' + reason}"
     return result
 
 
